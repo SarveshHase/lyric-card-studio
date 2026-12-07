@@ -1,0 +1,71 @@
+# LyricCard Studio
+
+A web-based studio for turning song lyrics and background photos into high-resolution, Spotify-style lyrics cards ready to share on Instagram Stories, Instagram Posts, WhatsApp Status, X (Twitter), Pinterest, and custom social formats.
+
+## Features
+
+- **Spotify-Style Lyrics Layouts**
+  - **Spotify Card**: Floating rounded lyric card over a blurred background scene.
+  - **Full Bleed**: Immersive full-canvas lyrics over your background photo with cinematic scrims.
+  - **Cover Hero**: Framed cover image at the top with bold lyrics stacked below.
+- **Card Surfaces & Dynamic Color Extraction**
+  - Choose between **Frosted Glass** (live backdrop refraction), **Spotify Solid**, and **Gradient** card styles.
+  - Automatically extracts matching dominant & accent color palettes from any uploaded or pasted background image, plus 10 curated Spotify-inspired palettes and custom color pickers.
+- **Spotify Synced Line Highlight**
+  - Toggle highlight mode to emphasize specific lines at full brightness while softly dimming surrounding lines, just like Spotify's live lyrics view.
+- **Background & Cover Art Controls**
+  - Upload, drag-and-drop onto the preview, or press `Ctrl+V` / `Cmd+V` anywhere to paste a background image from your clipboard.
+  - Drag directly on the canvas to reposition your photo, and adjust **Blur**, **Dim/Darken**, **Vignette**, **Zoom**, and **Film Grain**.
+  - Optional custom album cover thumbnail (defaults to your background image).
+- **Social Media Format Presets & Pixel-Exact Export**
+  - Built-in presets for Instagram Story / Reels / WhatsApp (`1080×1920`, 9:16), Instagram Portrait Post (`1080×1350`, 4:5), Instagram Square (`1080×1080`, 1:1), X / Twitter (`1600×900`, 16:9), Pinterest (`1000×1500`, 2:3), LinkedIn / Facebook (`1200×630`, 1.91:1), and Custom `W × H` dimensions.
+  - Direct HTML5 Canvas 2D renderer ensures 1:1 WYSIWYG parity between preview and export.
+  - Download lossless **PNG** or **JPEG** at **1×** or **2× Ultra-HD**, copy directly to clipboard, or share via the Web Share API.
+
+## Tech Stack
+
+- **React 19** + **TypeScript**
+- **Vite 6** + **Tailwind CSS v4**
+- **HTML5 Canvas 2D** rendering engine (zero external screenshot dependencies)
+- **Lucide React** icons
+
+## Getting Started
+
+```bash
+# Install dependencies
+npm install
+
+# Start the development server
+npm run dev
+
+# Type-check and build for production
+npm run build
+
+# Preview the production build
+npm run preview
+```
+
+## Project Structure
+
+```text
+lyric-card-studio/
+├── index.html                   # App entry & Google Fonts
+├── src/
+│   ├── App.tsx                  # Main workspace, clipboard paste & export orchestration
+│   ├── presets.ts               # Social media resolutions, Spotify palettes & sample vibes
+│   ├── types.ts                 # TypeScript config & preset interfaces
+│   ├── index.css                # Tailwind setup & custom studio slider/grid styles
+│   ├── components/
+│   │   ├── CanvasPreview.tsx    # Live WYSIWYG canvas stage with drag-to-pan & file drop
+│   │   └── ControlPanel.tsx     # Lyrics, Design & Format/Export inspector tabs
+│   └── utils/
+│       ├── canvasRenderer.ts    # High-DPI Spotify lyrics card Canvas 2D renderer
+│       └── colorExtractor.ts    # Dominant color extraction & contrast utilities
+├── package.json
+├── tsconfig.json
+└── vite.config.ts
+```
+
+## License
+
+MIT
