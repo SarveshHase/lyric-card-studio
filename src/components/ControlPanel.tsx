@@ -2,12 +2,15 @@ import React, { useRef, useState } from 'react';
 import {
   AlignCenter,
   AlignLeft,
+  AlignRight,
   ArrowLeftRight,
   Check,
   Clipboard,
   Download,
   Image as ImageIcon,
   Layers,
+  Link2,
+  Loader2,
   MonitorSmartphone,
   Music2,
   Palette,
@@ -41,7 +44,10 @@ interface ControlPanelProps {
   jpegQuality: number;
   canShare: boolean;
   isExporting: boolean;
+  isImportingTrack: boolean;
+  importStatus: { type: 'success' | 'error'; message: string } | null;
   onUpdateConfig: (patch: Partial<LyricCardConfig>) => void;
+  onImportTrackLink: (url: string, applyAsBackground: boolean) => void;
   onUploadBgImage: (file: File) => void;
   onUploadCoverImage: (file: File) => void;
   onRemoveBgImage: () => void;
@@ -99,7 +105,10 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   jpegQuality,
   canShare,
   isExporting,
+  isImportingTrack,
+  importStatus,
   onUpdateConfig,
+  onImportTrackLink,
   onUploadBgImage,
   onUploadCoverImage,
   onRemoveBgImage,
@@ -113,8 +122,16 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   onShareImage,
 }) => {
   const [activeTab, setActiveTab] = useState<InspectorTab>('lyrics');
+  const [trackLinkInput, setTrackLinkInput] = useState('');
+  const [useCoverAsBg, setUseCoverAsBg] = useState(true);
   const bgInputRef = useRef<HTMLInputElement | null>(null);
   const coverInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleTrackLinkSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!trackLinkInput.trim() || isImportingTrack) return;
+    onImportTrackLink(trackLinkInput, useCoverAsBg);
+  };
 
   const lyricLines = config.lyrics.replace(/\r\n/g, '\n').split('\n');
 
@@ -181,6 +198,65 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         {/* ================= TAB 1: LYRICS & CONTENT ================= */}
         {activeTab === 'lyrics' && (
           <>
+            {/* Import Track from Streaming Link */}
+            <form
+              onSubmit={handleTrackLinkSubmit}
+              className="rounded-xl border border-white/10 bg-zinc-900/60 p-3.5 space-y-2.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <label className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
+                  <Link2 className="h-3.5 w-3.5 text-[#1DB954]" />
+                  Import from Song Link
+                </label>
+                <span className="text-[10px] text-zinc-500">
+                  Spotify · YT Music · Apple · More
+                </span>
+              </div>
+
+              <div className="flex gap-1.5">
+                <input
+                  type="url"
+                  value={trackLinkInput}
+                  onChange={(e) => setTrackLinkInput(e.target.value)}
+                  placeholder="Paste Spotify, YouTube Music, or Apple Music link..."
+                  className="min-w-0 flex-1 rounded-lg border border-white/10 bg-zinc-950/90 px-2.5 py-2 text-xs text-white placeholder-zinc-500 outline-none transition focus:border-[#1DB954]"
+                />
+                <button
+                  type="submit"
+                  disabled={isImportingTrack || !trackLinkInput.trim()}
+                  className="flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#1DB954] px-3 py-2 text-xs font-bold text-zinc-950 transition hover:bg-[#1ed760] disabled:opacity-50"
+                >
+                  {isImportingTrack ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    'Fetch'
+                  )}
+                </button>
+              </div>
+
+              <label className="flex cursor-pointer items-center gap-2 text-[11px] text-zinc-400 hover:text-zinc-200">
+                <input
+                  type="checkbox"
+                  checked={useCoverAsBg}
+                  onChange={(e) => setUseCoverAsBg(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded accent-[#1DB954]"
+                />
+                Also use album cover as background image
+              </label>
+
+              {importStatus && (
+                <div
+                  className={`rounded-lg px-2.5 py-1.5 text-[11px] ${
+                    importStatus.type === 'success'
+                      ? 'bg-[#1DB954]/15 text-[#7ef2a6] border border-[#1DB954]/25'
+                      : 'bg-rose-500/15 text-rose-300 border border-rose-500/25'
+                  }`}
+                >
+                  {importStatus.message}
+                </div>
+              )}
+            </form>
+
             {/* Quick Starter Vibes */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
@@ -289,9 +365,10 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
               </div>
               <textarea
                 rows={6}
+                dir="auto"
                 value={config.lyrics}
                 onChange={(e) => onUpdateConfig({ lyrics: e.target.value })}
-                placeholder="Paste your favorite verse or chorus here...&#10;Each new line becomes a Spotify lyric line."
+                placeholder="Paste lyrics in any language (English, हिन्दी, العربية, 日本語, 한국어, Español...)&#10;Each new line becomes a Spotify lyric line."
                 className="w-full resize-y rounded-xl border border-white/10 bg-zinc-900/80 p-3 text-sm leading-relaxed text-white placeholder-zinc-500 outline-none transition focus:border-[#1DB954]"
               />
             </div>
@@ -399,6 +476,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                     [
                       { id: 'left', icon: AlignLeft, label: 'Left' },
                       { id: 'center', icon: AlignCenter, label: 'Center' },
+                      { id: 'right', icon: AlignRight, label: 'Right' },
                     ] as const
                   ).map((opt) => {
                     const Icon = opt.icon;
@@ -408,7 +486,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                         key={opt.id}
                         type="button"
                         onClick={() => onUpdateConfig({ textAlign: opt.id })}
-                        className={`flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition ${
+                        className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition ${
                           active
                             ? 'bg-zinc-700 text-white'
                             : 'text-zinc-400 hover:text-zinc-200'

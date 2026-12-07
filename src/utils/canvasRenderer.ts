@@ -12,6 +12,56 @@ interface WrappedLine {
   isBlank: boolean;
 }
 
+const MULTILINGUAL_FONT_STACK =
+  '"Noto Sans Devanagari", "Noto Sans Arabic", "Noto Sans JP", "Noto Sans KR", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+
+const RTL_CHAR_RE = /[\u0591-\u07FF\u200F\u202B\u202E\uFB1D-\uFDFD\uFE70-\uFEFC]/;
+const CJK_CHAR_RE = /[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF]/;
+const NO_LINE_START_PUNCT_RE = /^[。、，．！？；：」』】）〉》,.!?;:\])]/;
+
+function buildFontString(weight: number, sizePx: number, fontFamily: string): string {
+  return `${weight} ${sizePx}px "${fontFamily}", ${MULTILINGUAL_FONT_STACK}`;
+}
+
+export function isRtlText(text: string): boolean {
+  return RTL_CHAR_RE.test(text);
+}
+
+/**
+ * Tokenizes a line so space-delimited languages (English, Hindi, Spanish, Arabic, etc.)
+ * wrap by words while CJK scripts (Japanese, Chinese, Korean) wrap cleanly by character
+ * without leaving closing punctuation orphaned at the start of a new line.
+ */
+function tokenizeLineForWrap(line: string): string[] {
+  const tokens: string[] = [];
+  let buffer = '';
+
+  const flushBuffer = () => {
+    if (buffer) {
+      tokens.push(buffer);
+      buffer = '';
+    }
+  };
+
+  for (const ch of Array.from(line)) {
+    if (/\s/.test(ch)) {
+      flushBuffer();
+      if (tokens.length > 0 && tokens[tokens.length - 1] !== ' ') {
+        tokens.push(' ');
+      }
+    } else if (CJK_CHAR_RE.test(ch)) {
+      flushBuffer();
+      tokens.push(ch);
+    } else if (NO_LINE_START_PUNCT_RE.test(ch) && !buffer && tokens.length > 0 && tokens[tokens.length - 1] !== ' ') {
+      tokens[tokens.length - 1] += ch;
+    } else {
+      buffer += ch;
+    }
+  }
+  flushBuffer();
+  return tokens;
+}
+
 // Cached noise tile for fast 60fps grain overlay
 let cachedNoiseCanvas: HTMLCanvasElement | null = null;
 function getNoiseCanvas(): HTMLCanvasElement {
@@ -190,21 +240,26 @@ function wrapLyrics(
       return;
     }
 
-    const words = trimmed.split(/\s+/);
+    const tokens = tokenizeLineForWrap(trimmed);
     let current = '';
 
-    for (const word of words) {
-      const candidate = current ? `${current} ${word}` : word;
-      if (ctx.measureText(candidate).width <= maxWidth) {
+    for (const token of tokens) {
+      if (token === ' ') {
+        if (current) current += ' ';
+        continue;
+      }
+
+      const candidate = current + token;
+      if (ctx.measureText(candidate.trimEnd()).width <= maxWidth) {
         current = candidate;
       } else {
-        if (current) {
-          wrapped.push({ text: current, sourceIndex, isBlank: false });
-          current = word;
+        if (current.trim()) {
+          wrapped.push({ text: current.trimEnd(), sourceIndex, isBlank: false });
+          current = token;
         } else {
-          // Single very long word — break cleanly by character
+          // Single very long token — break cleanly by Unicode code point
           let chunk = '';
-          for (const ch of word) {
+          for (const ch of Array.from(token)) {
             if (ctx.measureText(chunk + ch).width <= maxWidth) {
               chunk += ch;
             } else {
@@ -217,8 +272,8 @@ function wrapLyrics(
       }
     }
 
-    if (current) {
-      wrapped.push({ text: current, sourceIndex, isBlank: false });
+    if (current.trim()) {
+      wrapped.push({ text: current.trimEnd(), sourceIndex, isBlank: false });
     }
   });
 
@@ -264,7 +319,7 @@ function fitLyricsLayout(
   let totalHeight = 0;
 
   while (fontSize >= minFontSize) {
-    ctx.font = `${fontWeight} ${fontSize}px "${fontFamily}", -apple-system, BlinkMacSystemFont, sans-serif`;
+    ctx.font = buildFontString(fontWeight, fontSize, fontFamily);
     lines = wrapLyrics(ctx, lyrics, maxWidth);
     totalHeight = measureWrappedHeight(lines, fontSize, lineHeightRatio);
     if (totalHeight <= maxHeight) {
@@ -273,7 +328,7 @@ function fitLyricsLayout(
     fontSize -= Math.max(1.5, fontSize * 0.045);
   }
 
-  ctx.font = `${fontWeight} ${minFontSize}px "${fontFamily}", -apple-system, BlinkMacSystemFont, sans-serif`;
+  ctx.font = buildFontString(fontWeight, minFontSize, fontFamily);
   lines = wrapLyrics(ctx, lyrics, maxWidth);
   totalHeight = measureWrappedHeight(lines, minFontSize, lineHeightRatio);
   return { fontSize: minFontSize, lines, totalHeight };
@@ -393,13 +448,18 @@ function drawFooter(
   if (config.footerStyle === 'spotify-wave') {
     const iconRadius = footerHeight * 0.42;
     const labelFontSize = footerHeight * 0.56;
-    ctx.font = `700 ${labelFontSize}px "${config.fontFamily}", sans-serif`;
+    ctx.font = buildFontString(700, labelFontSize, config.fontFamily);
     const labelText = 'Lyrics';
     const gap = iconRadius * 0.72;
     const labelW = ctx.measureText(labelText).width;
     const totalW = iconRadius * 2 + gap + labelW;
 
-    const startX = config.textAlign === 'center' ? x + (width - totalW) / 2 : x;
+    const startX =
+      config.textAlign === 'center'
+        ? x + (width - totalW) / 2
+        : config.textAlign === 'right'
+        ? x + width - totalW
+        : x;
 
     drawSpotifyWaveIcon(ctx, startX + iconRadius, centerY, iconRadius, textColor);
 
@@ -408,13 +468,13 @@ function drawFooter(
     ctx.textAlign = 'left';
     ctx.fillText(labelText, startX + iconRadius * 2 + gap, centerY + labelFontSize * 0.03);
 
-    // Subtle equalizer bars on right when left-aligned
-    if (config.textAlign === 'left') {
+    // Subtle equalizer bars on opposite side when not centered
+    if (config.textAlign !== 'center') {
       const bars = [0.42, 0.88, 0.62, 1.0, 0.5];
       const barW = Math.max(2.5, footerHeight * 0.11);
       const barGap = barW * 1.1;
       const eqW = bars.length * barW + (bars.length - 1) * barGap;
-      const eqStartX = x + width - eqW;
+      const eqStartX = config.textAlign === 'right' ? x : x + width - eqW;
       ctx.fillStyle = rgba(textColor, 0.48);
       bars.forEach((hFactor, i) => {
         const bh = footerHeight * 0.64 * hFactor;
@@ -441,7 +501,7 @@ function drawFooter(
     ctx.fill();
 
     const tsFont = footerHeight * 0.38;
-    ctx.font = `600 ${tsFont}px "${config.fontFamily}", sans-serif`;
+    ctx.font = buildFontString(600, tsFont, config.fontFamily);
     ctx.fillStyle = rgba(textColor, 0.62);
     ctx.textBaseline = 'top';
     ctx.textAlign = 'left';
@@ -451,11 +511,16 @@ function drawFooter(
   } else if (config.footerStyle === 'handle') {
     const handle = config.customHandle.trim() || '@lyriccard';
     const fontSize = footerHeight * 0.52;
-    ctx.font = `600 ${fontSize}px "${config.fontFamily}", sans-serif`;
+    ctx.font = buildFontString(600, fontSize, config.fontFamily);
     ctx.fillStyle = rgba(textColor, 0.72);
     ctx.textBaseline = 'middle';
-    ctx.textAlign = config.textAlign === 'center' ? 'center' : 'left';
-    const drawX = config.textAlign === 'center' ? x + width / 2 : x;
+    ctx.textAlign = config.textAlign;
+    const drawX =
+      config.textAlign === 'center'
+        ? x + width / 2
+        : config.textAlign === 'right'
+        ? x + width
+        : x;
     ctx.fillText(`♪  ${handle}`, drawX, centerY);
   }
 
@@ -477,11 +542,9 @@ function drawLyricsBlock(
   addTextShadow: boolean
 ) {
   ctx.save();
-  ctx.font = `${fontWeight} ${fontSize}px "${fontFamily}", -apple-system, BlinkMacSystemFont, sans-serif`;
+  ctx.font = buildFontString(fontWeight, fontSize, fontFamily);
   ctx.textBaseline = 'top';
-  ctx.textAlign = config.textAlign;
 
-  const drawX = config.textAlign === 'center' ? x + width / 2 : x;
   const lineStep = fontSize * lineHeightRatio;
   const blankStep = fontSize * (lineHeightRatio * 0.55);
   const highlightSet = new Set(config.highlightedLines);
@@ -494,6 +557,16 @@ function drawLyricsBlock(
       cursorY += blankStep;
       continue;
     }
+
+    const lineRtl = isRtlText(line.text);
+    ctx.direction = lineRtl ? 'rtl' : 'ltr';
+    ctx.textAlign = config.textAlign;
+    const drawX =
+      config.textAlign === 'center'
+        ? x + width / 2
+        : config.textAlign === 'right'
+        ? x + width
+        : x;
 
     const isHighlighted = !hasAnyHighlighted || highlightSet.has(line.sourceIndex);
     const opacity = isHighlighted ? 0.98 : 0.38;
@@ -625,7 +698,7 @@ export function renderLyricCard(
     ctx.textBaseline = 'middle';
     ctx.shadowColor = 'rgba(0,0,0,0.45)';
     ctx.shadowBlur = 12;
-    ctx.font = `700 ${titleFontSize}px "${config.fontFamily}", sans-serif`;
+    ctx.font = buildFontString(700, titleFontSize, config.fontFamily);
     ctx.fillStyle = rgba(effectiveTextColor, 0.96);
     drawTruncatedText(
       ctx,
@@ -635,7 +708,7 @@ export function renderLyricCard(
       titleMaxW
     );
 
-    ctx.font = `500 ${artistFontSize}px "${config.fontFamily}", sans-serif`;
+    ctx.font = buildFontString(500, artistFontSize, config.fontFamily);
     ctx.fillStyle = rgba(effectiveTextColor, 0.72);
     drawTruncatedText(
       ctx,
@@ -857,7 +930,7 @@ export function renderLyricCard(
       const aFont = Math.round(cardW * 0.032);
       ctx.textAlign = 'left';
       ctx.textBaseline = 'bottom';
-      ctx.font = `700 ${tFont}px "${config.fontFamily}", sans-serif`;
+      ctx.font = buildFontString(700, tFont, config.fontFamily);
       ctx.fillStyle = 'rgba(255,255,255,0.98)';
       drawTruncatedText(
         ctx,
@@ -867,7 +940,7 @@ export function renderLyricCard(
         innerW - badgePad * 2
       );
 
-      ctx.font = `500 ${aFont}px "${config.fontFamily}", sans-serif`;
+      ctx.font = buildFontString(500, aFont, config.fontFamily);
       ctx.fillStyle = 'rgba(255,255,255,0.78)';
       drawTruncatedText(
         ctx,
@@ -903,7 +976,7 @@ export function renderLyricCard(
       ctx.save();
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.font = `700 ${titleFont}px "${config.fontFamily}", sans-serif`;
+      ctx.font = buildFontString(700, titleFont, config.fontFamily);
       ctx.fillStyle = rgba(effectiveTextColor, 0.96);
       drawTruncatedText(
         ctx,
@@ -913,7 +986,7 @@ export function renderLyricCard(
         titleMaxW
       );
 
-      ctx.font = `500 ${artistFont}px "${config.fontFamily}", sans-serif`;
+      ctx.font = buildFontString(500, artistFont, config.fontFamily);
       ctx.fillStyle = rgba(effectiveTextColor, 0.72);
       drawTruncatedText(
         ctx,

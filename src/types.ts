@@ -11,7 +11,7 @@ export type FontFamilyId =
 
 export type FooterStyle = 'spotify-wave' | 'player-bar' | 'handle' | 'none';
 
-export type TextAlignMode = 'left' | 'center';
+export type TextAlignMode = 'left' | 'center' | 'right';
 
 export interface SocialFormatPreset {
   id: string;

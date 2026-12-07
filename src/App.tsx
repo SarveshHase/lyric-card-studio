@@ -10,6 +10,7 @@ import { ColorSwatch, LyricCardConfig } from './types';
 import { DEFAULT_CONFIG, SAMPLE_PRESETS } from './presets';
 import { extractPaletteFromImage } from './utils/colorExtractor';
 import { renderLyricCard } from './utils/canvasRenderer';
+import { fetchTrackMetadata } from './utils/trackImporter';
 import { CanvasPreview } from './components/CanvasPreview';
 import { ControlPanel } from './components/ControlPanel';
 
@@ -43,6 +44,11 @@ export default function App() {
   const [exportScale, setExportScale] = useState<1 | 2>(1);
   const [jpegQuality, setJpegQuality] = useState(0.94);
   const [isExporting, setIsExporting] = useState(false);
+  const [isImportingTrack, setIsImportingTrack] = useState(false);
+  const [importStatus, setImportStatus] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = useCallback((message: string) => {
@@ -127,6 +133,75 @@ export default function App() {
     updateConfig({ coverImageSrc: null });
   }, [updateConfig]);
 
+  const handleImportTrackLink = useCallback(
+    async (url: string, applyAsBackground: boolean) => {
+      setIsImportingTrack(true);
+      setImportStatus(null);
+      try {
+        const meta = await fetchTrackMetadata(url);
+
+        let loadedCover: HTMLImageElement | null = null;
+        let swatches: ColorSwatch[] = [];
+        const coverSrc = meta.coverDataUrl || meta.coverUrl;
+
+        if (coverSrc) {
+          try {
+            loadedCover = await loadImageElement(coverSrc);
+            swatches = extractPaletteFromImage(loadedCover);
+          } catch {
+            // Cover image could not be decoded; still keep title & artist
+          }
+        }
+
+        if (loadedCover && coverSrc) {
+          setCoverImage(loadedCover);
+          if (swatches.length > 0) {
+            setExtractedPalette(swatches);
+          }
+          if (applyAsBackground) {
+            setBgImage(loadedCover);
+          }
+        }
+
+        setConfig((prev) => ({
+          ...prev,
+          ...(meta.songTitle ? { songTitle: meta.songTitle } : {}),
+          ...(meta.artistName ? { artistName: meta.artistName } : {}),
+          ...(loadedCover && coverSrc
+            ? {
+                coverImageSrc: coverSrc,
+                showAlbumArt: true,
+                ...(applyAsBackground
+                  ? { bgImageSrc: coverSrc, bgOffsetX: 0, bgOffsetY: 0 }
+                  : {}),
+              }
+            : {}),
+          ...(swatches[0]
+            ? {
+                cardColor: swatches[0].primary,
+                cardColorSecondary: swatches[0].secondary,
+                textColor: swatches[0].text,
+              }
+            : {}),
+        }));
+
+        const summary = meta.artistName
+          ? `Imported "${meta.songTitle}" by ${meta.artistName} (${meta.platform})`
+          : `Imported "${meta.songTitle}" (${meta.platform})`;
+        setImportStatus({ type: 'success', message: summary });
+        showToast(summary);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to import track link';
+        setImportStatus({ type: 'error', message: msg });
+        showToast(msg);
+      } finally {
+        setIsImportingTrack(false);
+      }
+    },
+    [showToast]
+  );
+
   // Global clipboard image paste support (Ctrl+V / Cmd+V anywhere)
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
@@ -207,7 +282,7 @@ export default function App() {
       const url = URL.createObjectURL(blob);
       const safeTitle = (config.songTitle || 'lyric-card')
         .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/[^\p{L}\p{N}]+/gu, '-')
         .replace(/^-|-$/g, '');
       const ext = exportFormat === 'png' ? 'png' : 'jpg';
       const a = document.createElement('a');
@@ -340,7 +415,10 @@ export default function App() {
           jpegQuality={jpegQuality}
           canShare={canShare}
           isExporting={isExporting}
+          isImportingTrack={isImportingTrack}
+          importStatus={importStatus}
           onUpdateConfig={updateConfig}
+          onImportTrackLink={handleImportTrackLink}
           onUploadBgImage={handleUploadBgImage}
           onUploadCoverImage={handleUploadCoverImage}
           onRemoveBgImage={handleRemoveBgImage}

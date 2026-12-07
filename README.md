@@ -4,6 +4,10 @@ A web-based studio for turning song lyrics and background photos into high-resol
 
 ## Features
 
+- **Auto-Import from Streaming Links**
+  - Paste a track URL from **Spotify**, **YouTube Music / YouTube**, **Apple Music**, **Deezer**, **SoundCloud**, or other streaming platforms to automatically populate the **song title**, **artist name**, and **album cover art** (plus auto-extract matching Spotify card colors!).
+- **Multilingual Lyrics Support**
+  - Paste lyrics in any language — **Hindi / Devanagari**, **Arabic / Urdu (RTL)**, **Japanese**, **Korean**, **Chinese**, **Spanish**, **Cyrillic**, and more — with built-in Noto Sans script fonts, automatic RTL direction handling, and CJK-aware line wrapping.
 - **Spotify-Style Lyrics Layouts**
   - **Spotify Card**: Floating rounded lyric card over a blurred background scene.
   - **Full Bleed**: Immersive full-canvas lyrics over your background photo with cinematic scrims.
@@ -49,9 +53,11 @@ npm run preview
 
 ```text
 lyric-card-studio/
-├── index.html                   # App entry & Google Fonts
+├── index.html                   # App entry & multilingual Google Fonts
+├── server/
+│   └── trackResolverPlugin.ts   # Vite middleware resolving Spotify/YT Music/Apple/etc. links
 ├── src/
-│   ├── App.tsx                  # Main workspace, clipboard paste & export orchestration
+│   ├── App.tsx                  # Main workspace, link import, clipboard paste & export
 │   ├── presets.ts               # Social media resolutions, Spotify palettes & sample vibes
 │   ├── types.ts                 # TypeScript config & preset interfaces
 │   ├── index.css                # Tailwind setup & custom studio slider/grid styles
@@ -59,8 +65,9 @@ lyric-card-studio/
 │   │   ├── CanvasPreview.tsx    # Live WYSIWYG canvas stage with drag-to-pan & file drop
 │   │   └── ControlPanel.tsx     # Lyrics, Design & Format/Export inspector tabs
 │   └── utils/
-│       ├── canvasRenderer.ts    # High-DPI Spotify lyrics card Canvas 2D renderer
-│       └── colorExtractor.ts    # Dominant color extraction & contrast utilities
+│       ├── canvasRenderer.ts    # High-DPI Spotify lyrics card Canvas 2D renderer (RTL/CJK aware)
+│       ├── colorExtractor.ts    # Dominant color extraction & contrast utilities
+│       └── trackImporter.ts     # Client helper for streaming link metadata resolution
 ├── package.json
 ├── tsconfig.json
 └── vite.config.ts
