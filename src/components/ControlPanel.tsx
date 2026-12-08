@@ -4,8 +4,7 @@ import {
   AlignLeft,
   AlignRight,
   ArrowLeftRight,
-  BookmarkCheck,
-  BookmarkPlus,
+  Bookmark,
   Check,
   Clipboard,
   Download,
@@ -16,11 +15,16 @@ import {
   MonitorSmartphone,
   Music2,
   Palette,
+  Pencil,
+  Plus,
+  RefreshCw,
   Share2,
   Sparkles,
+  Star,
   Trash2,
   Type,
   Upload,
+  X,
 } from 'lucide-react';
 import {
   CardSurfaceMode,
@@ -29,6 +33,7 @@ import {
   LayoutMode,
   LyricCardConfig,
 } from '../types';
+import { SavedView } from '../utils/settingsStorage';
 import {
   FONT_OPTIONS,
   SAMPLE_PRESETS,
@@ -45,16 +50,21 @@ interface ControlPanelProps {
   exportScale: 1 | 2;
   jpegQuality: number;
   useCoverAsBg: boolean;
-  hasSavedDefaults: boolean;
-  savedDefaultsAt: string | null;
+  savedViews: SavedView[];
+  activeViewId: string | null;
+  defaultViewId: string | null;
   canShare: boolean;
   isExporting: boolean;
   isImportingTrack: boolean;
   importStatus: { type: 'success' | 'error'; message: string } | null;
   onUpdateConfig: (patch: Partial<LyricCardConfig>) => void;
   onUseCoverAsBgChange: (val: boolean) => void;
-  onSaveDefaults: () => void;
-  onClearSavedDefaults: () => void;
+  onSaveNewView: (name: string, setAsDefault: boolean) => void;
+  onApplyView: (viewId: string) => void;
+  onUpdateView: (viewId: string) => void;
+  onRenameView: (viewId: string, newName: string) => void;
+  onToggleDefaultView: (viewId: string) => void;
+  onDeleteView: (viewId: string) => void;
   onImportTrackLink: (url: string, applyAsBackground: boolean) => void;
   onUploadBgImage: (file: File) => void;
   onUploadCoverImage: (file: File) => void;
@@ -112,16 +122,21 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   exportScale,
   jpegQuality,
   useCoverAsBg,
-  hasSavedDefaults,
-  savedDefaultsAt,
+  savedViews,
+  activeViewId,
+  defaultViewId,
   canShare,
   isExporting,
   isImportingTrack,
   importStatus,
   onUpdateConfig,
   onUseCoverAsBgChange,
-  onSaveDefaults,
-  onClearSavedDefaults,
+  onSaveNewView,
+  onApplyView,
+  onUpdateView,
+  onRenameView,
+  onToggleDefaultView,
+  onDeleteView,
   onImportTrackLink,
   onUploadBgImage,
   onUploadCoverImage,
@@ -137,8 +152,21 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<InspectorTab>('lyrics');
   const [trackLinkInput, setTrackLinkInput] = useState('');
+  const [newViewName, setNewViewName] = useState('');
+  const [newViewAsDefault, setNewViewAsDefault] = useState(false);
+  const [renamingViewId, setRenamingViewId] = useState<string | null>(null);
+  const [renameViewDraft, setRenameViewDraft] = useState('');
   const bgInputRef = useRef<HTMLInputElement | null>(null);
   const coverInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleSaveViewForm = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newViewName.trim();
+    if (!trimmed) return;
+    onSaveNewView(trimmed, newViewAsDefault);
+    setNewViewName('');
+    setNewViewAsDefault(false);
+  };
 
   const handleTrackLinkSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1219,59 +1247,204 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
               </div>
             </div>
 
-            {/* Saved Default Preferences */}
+            {/* Saved Views Manager */}
             <div className="space-y-3 rounded-xl border border-white/10 bg-zinc-900/50 p-3.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
-                  {hasSavedDefaults ? (
-                    <BookmarkCheck className="h-3.5 w-3.5 text-[#1DB954]" />
-                  ) : (
-                    <BookmarkPlus className="h-3.5 w-3.5 text-zinc-400" />
-                  )}
-                  Default Settings
+                  <Bookmark className="h-3.5 w-3.5 text-[#1DB954]" />
+                  Saved Views
                 </div>
-                {hasSavedDefaults && (
-                  <span className="rounded-full bg-[#1DB954]/15 px-2 py-0.5 text-[10px] font-medium text-[#7ef2a6]">
-                    Saved
-                  </span>
-                )}
+                <span className="text-[10px] text-zinc-500">
+                  {savedViews.length}{' '}
+                  {savedViews.length === 1 ? 'view' : 'views'}
+                </span>
               </div>
 
               <p className="text-[11px] leading-relaxed text-zinc-400">
-                Save your preferred font, layout, colors, background effects,
-                handle, resolution, and export quality so every new card starts
-                with your setup automatically.
+                Save named presets (e.g. Insta Post, Twitter 16:9, Spotify Story)
+                and switch between them without losing your pasted lyrics or
+                cover image.
               </p>
 
-              {hasSavedDefaults && savedDefaultsAt && (
-                <p className="text-[10px] text-zinc-500">
-                  Last saved: {new Date(savedDefaultsAt).toLocaleString()}
-                </p>
-              )}
-
-              <div className="flex flex-col gap-2">
-                <button
-                  type="button"
-                  onClick={onSaveDefaults}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#1DB954]/40 bg-[#1DB954]/10 px-3 py-2 text-xs font-semibold text-[#7ef2a6] transition hover:bg-[#1DB954]/20 hover:text-white"
-                >
-                  <BookmarkCheck className="h-3.5 w-3.5" />
-                  {hasSavedDefaults
-                    ? 'Update Saved Defaults'
-                    : 'Save Current Settings as Default'}
-                </button>
-
-                {hasSavedDefaults && (
+              <form onSubmit={handleSaveViewForm} className="space-y-2">
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={newViewName}
+                    onChange={(e) => setNewViewName(e.target.value)}
+                    placeholder='View name (e.g. "Insta Post")...'
+                    className="min-w-0 flex-1 rounded-lg border border-white/10 bg-zinc-950 px-2.5 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#1DB954]"
+                  />
                   <button
-                    type="button"
-                    onClick={onClearSavedDefaults}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[11px] font-medium text-zinc-400 transition hover:border-rose-500/30 hover:bg-rose-500/10 hover:text-rose-300"
+                    type="submit"
+                    disabled={!newViewName.trim()}
+                    className="flex shrink-0 items-center gap-1 rounded-lg bg-[#1DB954] px-3 py-2 text-xs font-bold text-zinc-950 transition hover:bg-[#1ed760] disabled:opacity-45"
                   >
-                    <Trash2 className="h-3 w-3" />
-                    Clear Saved Defaults (Factory Reset)
+                    <Plus className="h-3.5 w-3.5" />
+                    Save
                   </button>
-                )}
-              </div>
+                </div>
+
+                <label className="flex cursor-pointer items-center gap-2 text-[11px] text-zinc-400 hover:text-zinc-200">
+                  <input
+                    type="checkbox"
+                    checked={newViewAsDefault}
+                    onChange={(e) => setNewViewAsDefault(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded accent-[#1DB954]"
+                  />
+                  Load this view automatically on startup
+                </label>
+              </form>
+
+              {savedViews.length > 0 && (
+                <div className="space-y-1.5 pt-1">
+                  {savedViews.map((view) => {
+                    const isActive = view.id === activeViewId;
+                    const isDefault = view.id === defaultViewId;
+                    const isRenaming = renamingViewId === view.id;
+                    const layoutLabel =
+                      view.card.layoutMode === 'spotify-card'
+                        ? 'Spotify Card'
+                        : view.card.layoutMode === 'full-bleed'
+                        ? 'Full Bleed'
+                        : 'Cover Hero';
+
+                    return (
+                      <div
+                        key={view.id}
+                        className={`rounded-xl border p-2.5 transition ${
+                          isActive
+                            ? 'border-[#1DB954]/50 bg-[#1DB954]/10'
+                            : 'border-white/10 bg-zinc-950/70 hover:border-white/20'
+                        }`}
+                      >
+                        {isRenaming ? (
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              autoFocus
+                              value={renameViewDraft}
+                              onChange={(e) =>
+                                setRenameViewDraft(e.target.value)
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && renameViewDraft.trim()) {
+                                  onRenameView(view.id, renameViewDraft);
+                                  setRenamingViewId(null);
+                                }
+                                if (e.key === 'Escape') setRenamingViewId(null);
+                              }}
+                              className="min-w-0 flex-1 rounded-md border border-[#1DB954] bg-zinc-900 px-2 py-1 text-xs text-white outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (renameViewDraft.trim()) {
+                                  onRenameView(view.id, renameViewDraft);
+                                }
+                                setRenamingViewId(null);
+                              }}
+                              className="rounded-md bg-[#1DB954] p-1 text-zinc-950"
+                              title="Save name"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setRenamingViewId(null)}
+                              className="rounded-md bg-white/10 p-1 text-zinc-300"
+                              title="Cancel"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-2.5">
+                            <button
+                              type="button"
+                              onClick={() => onApplyView(view.id)}
+                              className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                            >
+                              <span
+                                className="h-7 w-7 shrink-0 rounded-lg border border-white/20"
+                                style={{
+                                  background: `linear-gradient(135deg, ${view.card.cardColor}, ${view.card.cardColorSecondary})`,
+                                }}
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="truncate text-xs font-semibold text-white">
+                                    {view.name}
+                                  </span>
+                                  {isDefault && (
+                                    <span className="shrink-0 rounded-full bg-amber-400/15 px-1.5 py-0.2 text-[9px] font-semibold text-amber-300">
+                                      Default
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="truncate font-mono text-[10px] text-zinc-400">
+                                  {view.card.width}×{view.card.height} ·{' '}
+                                  {layoutLabel} · {view.exportFormat.toUpperCase()}
+                                </div>
+                              </div>
+                            </button>
+
+                            <div className="flex shrink-0 items-center gap-0.5">
+                              <button
+                                type="button"
+                                onClick={() => onToggleDefaultView(view.id)}
+                                title={
+                                  isDefault
+                                    ? 'Unset as startup default'
+                                    : 'Set as startup default'
+                                }
+                                className={`rounded-md p-1.5 transition ${
+                                  isDefault
+                                    ? 'text-amber-400 hover:bg-amber-400/15'
+                                    : 'text-zinc-500 hover:bg-white/10 hover:text-amber-300'
+                                }`}
+                              >
+                                <Star
+                                  className={`h-3.5 w-3.5 ${
+                                    isDefault ? 'fill-amber-400' : ''
+                                  }`}
+                                />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onUpdateView(view.id)}
+                                title="Overwrite view with current settings"
+                                className="rounded-md p-1.5 text-zinc-500 transition hover:bg-white/10 hover:text-[#1DB954]"
+                              >
+                                <RefreshCw className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRenamingViewId(view.id);
+                                  setRenameViewDraft(view.name);
+                                }}
+                                title="Rename view"
+                                className="rounded-md p-1.5 text-zinc-500 transition hover:bg-white/10 hover:text-white"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onDeleteView(view.id)}
+                                title="Delete view"
+                                className="rounded-md p-1.5 text-zinc-500 transition hover:bg-rose-500/15 hover:text-rose-400"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </>
         )}

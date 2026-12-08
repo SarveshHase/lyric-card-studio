@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  BookmarkCheck,
-  BookmarkPlus,
   Check,
   Clipboard,
   Disc3,
@@ -14,14 +12,16 @@ import { extractPaletteFromImage } from './utils/colorExtractor';
 import { renderLyricCard } from './utils/canvasRenderer';
 import { fetchTrackMetadata } from './utils/trackImporter';
 import {
-  buildInitialConfigFromDefaults,
-  clearSavedDefaults,
-  loadSavedDefaults,
-  saveDefaultsToStorage,
-  SavedDefaultsPayload,
+  applyViewToConfig,
+  buildInitialConfigFromView,
+  createSavedView,
+  loadSavedViewsState,
+  SavedView,
+  saveSavedViewsState,
 } from './utils/settingsStorage';
 import { CanvasPreview } from './components/CanvasPreview';
 import { ControlPanel } from './components/ControlPanel';
+import { SavedViewsMenu } from './components/SavedViewsMenu';
 
 function loadImageElement(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -43,11 +43,24 @@ function readFileAsDataUrl(file: File): Promise<string> {
 }
 
 export default function App() {
-  const [savedDefaults, setSavedDefaults] = useState<SavedDefaultsPayload | null>(
-    () => loadSavedDefaults()
+  const [initialViewsState] = useState(() => loadSavedViewsState());
+  const initialDefaultView =
+    initialViewsState.views.find(
+      (v) => v.id === initialViewsState.defaultViewId
+    ) ?? null;
+
+  const [savedViews, setSavedViews] = useState<SavedView[]>(
+    initialViewsState.views
   );
+  const [defaultViewId, setDefaultViewId] = useState<string | null>(
+    initialViewsState.defaultViewId
+  );
+  const [activeViewId, setActiveViewId] = useState<string | null>(
+    initialDefaultView?.id ?? null
+  );
+
   const [config, setConfig] = useState<LyricCardConfig>(() =>
-    buildInitialConfigFromDefaults(loadSavedDefaults())
+    buildInitialConfigFromView(initialDefaultView)
   );
   const [bgImage, setBgImage] = useState<HTMLImageElement | null>(null);
   const [coverImage, setCoverImage] = useState<HTMLImageElement | null>(null);
@@ -55,16 +68,16 @@ export default function App() {
   const [fontsReady, setFontsReady] = useState(false);
 
   const [exportFormat, setExportFormat] = useState<'png' | 'jpeg'>(
-    () => savedDefaults?.exportFormat ?? 'png'
+    initialDefaultView?.exportFormat ?? 'png'
   );
   const [exportScale, setExportScale] = useState<1 | 2>(
-    () => savedDefaults?.exportScale ?? 1
+    initialDefaultView?.exportScale ?? 1
   );
   const [jpegQuality, setJpegQuality] = useState(
-    () => savedDefaults?.jpegQuality ?? 0.94
+    initialDefaultView?.jpegQuality ?? 0.94
   );
   const [useCoverAsBg, setUseCoverAsBg] = useState(
-    () => savedDefaults?.useCoverAsBg ?? true
+    initialDefaultView?.useCoverAsBg ?? true
   );
   const [isExporting, setIsExporting] = useState(false);
   const [isImportingTrack, setIsImportingTrack] = useState(false);
@@ -267,52 +280,173 @@ export default function App() {
     [updateConfig, showToast]
   );
 
-  const handleSaveDefaults = useCallback(() => {
-    const saved = saveDefaultsToStorage(
+  const persistViews = useCallback(
+    (nextViews: SavedView[], nextDefaultId: string | null) => {
+      const ok = saveSavedViewsState(nextViews, nextDefaultId);
+      setSavedViews(nextViews);
+      setDefaultViewId(nextDefaultId);
+      if (!ok) {
+        showToast('Could not save to browser storage');
+      }
+      return ok;
+    },
+    [showToast]
+  );
+
+  const handleSaveNewView = useCallback(
+    (name: string, setAsDefault: boolean) => {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+
+      const newView = createSavedView(
+        trimmed,
+        config,
+        exportFormat,
+        exportScale,
+        jpegQuality,
+        useCoverAsBg
+      );
+      const nextViews = [newView, ...savedViews];
+      const nextDefaultId = setAsDefault ? newView.id : defaultViewId;
+      if (persistViews(nextViews, nextDefaultId)) {
+        setActiveViewId(newView.id);
+        showToast(
+          setAsDefault
+            ? `Saved "${newView.name}" & set as startup default`
+            : `Saved view "${newView.name}"`
+        );
+      }
+    },
+    [
       config,
+      defaultViewId,
       exportFormat,
       exportScale,
       jpegQuality,
-      useCoverAsBg
-    );
-    if (saved) {
-      setSavedDefaults(saved);
-      showToast('Saved current settings as your default for next time');
-    } else {
-      showToast('Could not save defaults (browser storage unavailable)');
-    }
-  }, [config, exportFormat, exportScale, jpegQuality, useCoverAsBg, showToast]);
+      persistViews,
+      savedViews,
+      showToast,
+      useCoverAsBg,
+    ]
+  );
 
-  const handleClearSavedDefaults = useCallback(() => {
-    clearSavedDefaults();
-    setSavedDefaults(null);
-    setBgImage(null);
-    setCoverImage(null);
-    setExtractedPalette([]);
-    setConfig(DEFAULT_CONFIG);
-    setExportFormat('png');
-    setExportScale(1);
-    setJpegQuality(0.94);
-    setUseCoverAsBg(true);
-    showToast('Cleared saved defaults & restored factory settings');
-  }, [showToast]);
+  const handleApplyView = useCallback(
+    (viewId: string) => {
+      const view = savedViews.find((v) => v.id === viewId);
+      if (!view) return;
+      setConfig((prev) => applyViewToConfig(prev, view));
+      setExportFormat(view.exportFormat);
+      setExportScale(view.exportScale);
+      setJpegQuality(view.jpegQuality);
+      setUseCoverAsBg(view.useCoverAsBg);
+      setActiveViewId(view.id);
+      showToast(`Switched to "${view.name}"`);
+    },
+    [savedViews, showToast]
+  );
+
+  const handleUpdateView = useCallback(
+    (viewId: string) => {
+      const existing = savedViews.find((v) => v.id === viewId);
+      if (!existing) return;
+      const updated = createSavedView(
+        existing.name,
+        config,
+        exportFormat,
+        exportScale,
+        jpegQuality,
+        useCoverAsBg,
+        existing.id
+      );
+      const nextViews = savedViews.map((v) => (v.id === viewId ? updated : v));
+      if (persistViews(nextViews, defaultViewId)) {
+        setActiveViewId(updated.id);
+        showToast(`Updated view "${updated.name}"`);
+      }
+    },
+    [
+      config,
+      defaultViewId,
+      exportFormat,
+      exportScale,
+      jpegQuality,
+      persistViews,
+      savedViews,
+      showToast,
+      useCoverAsBg,
+    ]
+  );
+
+  const handleRenameView = useCallback(
+    (viewId: string, newName: string) => {
+      const trimmed = newName.trim();
+      if (!trimmed) return;
+      const nextViews = savedViews.map((v) =>
+        v.id === viewId
+          ? { ...v, name: trimmed, updatedAt: new Date().toISOString() }
+          : v
+      );
+      if (persistViews(nextViews, defaultViewId)) {
+        showToast(`Renamed view to "${trimmed}"`);
+      }
+    },
+    [defaultViewId, persistViews, savedViews, showToast]
+  );
+
+  const handleToggleDefaultView = useCallback(
+    (viewId: string) => {
+      const target = savedViews.find((v) => v.id === viewId);
+      if (!target) return;
+      const nextDefaultId = defaultViewId === viewId ? null : viewId;
+      if (persistViews(savedViews, nextDefaultId)) {
+        showToast(
+          nextDefaultId
+            ? `"${target.name}" set as startup default`
+            : `Removed "${target.name}" as startup default`
+        );
+      }
+    },
+    [defaultViewId, persistViews, savedViews, showToast]
+  );
+
+  const handleDeleteView = useCallback(
+    (viewId: string) => {
+      const target = savedViews.find((v) => v.id === viewId);
+      if (!target) return;
+      const nextViews = savedViews.filter((v) => v.id !== viewId);
+      const nextDefaultId = defaultViewId === viewId ? null : defaultViewId;
+      if (persistViews(nextViews, nextDefaultId)) {
+        if (activeViewId === viewId) setActiveViewId(null);
+        showToast(`Deleted view "${target.name}"`);
+      }
+    },
+    [activeViewId, defaultViewId, persistViews, savedViews, showToast]
+  );
 
   const handleReset = useCallback(() => {
     setBgImage(null);
     setCoverImage(null);
     setExtractedPalette([]);
-    if (savedDefaults) {
-      setConfig(buildInitialConfigFromDefaults(savedDefaults));
-      setExportFormat(savedDefaults.exportFormat);
-      setExportScale(savedDefaults.exportScale);
-      setJpegQuality(savedDefaults.jpegQuality);
-      setUseCoverAsBg(savedDefaults.useCoverAsBg);
-      showToast('Reset card to your saved defaults');
+    const defaultView =
+      savedViews.find((v) => v.id === defaultViewId) ?? null;
+    if (defaultView) {
+      setConfig(buildInitialConfigFromView(defaultView));
+      setExportFormat(defaultView.exportFormat);
+      setExportScale(defaultView.exportScale);
+      setJpegQuality(defaultView.jpegQuality);
+      setUseCoverAsBg(defaultView.useCoverAsBg);
+      setActiveViewId(defaultView.id);
+      showToast(`Reset to default view "${defaultView.name}"`);
     } else {
       setConfig(DEFAULT_CONFIG);
+      setExportFormat('png');
+      setExportScale(1);
+      setJpegQuality(0.94);
+      setUseCoverAsBg(true);
+      setActiveViewId(null);
       showToast('Reset studio to factory defaults');
     }
-  }, [savedDefaults, showToast]);
+  }, [defaultViewId, savedViews, showToast]);
 
   const renderExportBlob = useCallback(
     async (
@@ -427,36 +561,24 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleSaveDefaults}
-            title={
-              savedDefaults
-                ? 'Update your saved default settings'
-                : 'Save current style, format & export settings as default'
-            }
-            className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
-              savedDefaults
-                ? 'border-[#1DB954]/40 bg-[#1DB954]/10 text-[#7ef2a6] hover:bg-[#1DB954]/20 hover:text-white'
-                : 'border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10 hover:text-white'
-            }`}
-          >
-            {savedDefaults ? (
-              <BookmarkCheck className="h-3.5 w-3.5 text-[#1DB954]" />
-            ) : (
-              <BookmarkPlus className="h-3.5 w-3.5" />
-            )}
-            <span className="hidden md:inline">
-              {savedDefaults ? 'Update Default' : 'Save Default'}
-            </span>
-          </button>
+          <SavedViewsMenu
+            views={savedViews}
+            activeViewId={activeViewId}
+            defaultViewId={defaultViewId}
+            onSaveNewView={handleSaveNewView}
+            onApplyView={handleApplyView}
+            onUpdateView={handleUpdateView}
+            onRenameView={handleRenameView}
+            onToggleDefaultView={handleToggleDefaultView}
+            onDeleteView={handleDeleteView}
+          />
 
           <button
             type="button"
             onClick={handleReset}
             title={
-              savedDefaults
-                ? 'Reset card to your saved defaults'
+              defaultViewId
+                ? 'Reset card to your startup default view'
                 : 'Reset to factory defaults'
             }
             className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-zinc-300 transition hover:bg-white/10 hover:text-white"
@@ -504,16 +626,21 @@ export default function App() {
           exportScale={exportScale}
           jpegQuality={jpegQuality}
           useCoverAsBg={useCoverAsBg}
-          hasSavedDefaults={Boolean(savedDefaults)}
-          savedDefaultsAt={savedDefaults?.savedAt ?? null}
+          savedViews={savedViews}
+          activeViewId={activeViewId}
+          defaultViewId={defaultViewId}
           canShare={canShare}
           isExporting={isExporting}
           isImportingTrack={isImportingTrack}
           importStatus={importStatus}
           onUpdateConfig={updateConfig}
           onUseCoverAsBgChange={setUseCoverAsBg}
-          onSaveDefaults={handleSaveDefaults}
-          onClearSavedDefaults={handleClearSavedDefaults}
+          onSaveNewView={handleSaveNewView}
+          onApplyView={handleApplyView}
+          onUpdateView={handleUpdateView}
+          onRenameView={handleRenameView}
+          onToggleDefaultView={handleToggleDefaultView}
+          onDeleteView={handleDeleteView}
           onImportTrackLink={handleImportTrackLink}
           onUploadBgImage={handleUploadBgImage}
           onUploadCoverImage={handleUploadCoverImage}
