@@ -47,9 +47,20 @@ npm run dev
 # Type-check and build for production
 npm run build
 
-# Preview the production build
+# Preview the production build with Vite
 npm run preview
+
+# Run the standalone production server (serves dist/ + /api/resolve-track)
+npm start
 ```
+
+## Deploying on Render (Single Web Service)
+
+Deploy this repository as a **Node Web Service** (no separate backend deploy required):
+
+- **Build Command:** `npm install && npm run build`
+- **Start Command:** `npm start`
+- **Health Check Path (optional):** `/api/health`
 
 ## Project Structure
 
@@ -57,7 +68,9 @@ npm run preview
 lyric-card-studio/
 ├── index.html                   # App entry & multilingual Google Fonts
 ├── server/
-│   └── trackResolverPlugin.ts   # Vite middleware resolving Spotify/YT Music/Apple/etc. links
+│   ├── index.mjs                # Standalone Node production server (serves dist/ + API)
+│   ├── resolveTrack.mjs         # Shared Spotify/YT Music/Apple/Deezer/SoundCloud/OG resolver
+│   └── trackResolverPlugin.ts   # Vite dev/preview middleware using resolveTrack.mjs
 ├── src/
 │   ├── App.tsx                  # Main workspace, link import, clipboard paste & export
 │   ├── presets.ts               # Social media resolutions, Spotify palettes & sample vibes
