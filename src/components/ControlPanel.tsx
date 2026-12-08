@@ -4,6 +4,8 @@ import {
   AlignLeft,
   AlignRight,
   ArrowLeftRight,
+  BookmarkCheck,
+  BookmarkPlus,
   Check,
   Clipboard,
   Download,
@@ -42,11 +44,17 @@ interface ControlPanelProps {
   exportFormat: 'png' | 'jpeg';
   exportScale: 1 | 2;
   jpegQuality: number;
+  useCoverAsBg: boolean;
+  hasSavedDefaults: boolean;
+  savedDefaultsAt: string | null;
   canShare: boolean;
   isExporting: boolean;
   isImportingTrack: boolean;
   importStatus: { type: 'success' | 'error'; message: string } | null;
   onUpdateConfig: (patch: Partial<LyricCardConfig>) => void;
+  onUseCoverAsBgChange: (val: boolean) => void;
+  onSaveDefaults: () => void;
+  onClearSavedDefaults: () => void;
   onImportTrackLink: (url: string, applyAsBackground: boolean) => void;
   onUploadBgImage: (file: File) => void;
   onUploadCoverImage: (file: File) => void;
@@ -103,11 +111,17 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   exportFormat,
   exportScale,
   jpegQuality,
+  useCoverAsBg,
+  hasSavedDefaults,
+  savedDefaultsAt,
   canShare,
   isExporting,
   isImportingTrack,
   importStatus,
   onUpdateConfig,
+  onUseCoverAsBgChange,
+  onSaveDefaults,
+  onClearSavedDefaults,
   onImportTrackLink,
   onUploadBgImage,
   onUploadCoverImage,
@@ -123,7 +137,6 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<InspectorTab>('lyrics');
   const [trackLinkInput, setTrackLinkInput] = useState('');
-  const [useCoverAsBg, setUseCoverAsBg] = useState(true);
   const bgInputRef = useRef<HTMLInputElement | null>(null);
   const coverInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -238,7 +251,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                 <input
                   type="checkbox"
                   checked={useCoverAsBg}
-                  onChange={(e) => setUseCoverAsBg(e.target.checked)}
+                  onChange={(e) => onUseCoverAsBgChange(e.target.checked)}
                   className="h-3.5 w-3.5 rounded accent-[#1DB954]"
                 />
                 Also use album cover as background image
@@ -1201,6 +1214,61 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   >
                     <Share2 className="h-3.5 w-3.5" />
                     Share
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Saved Default Preferences */}
+            <div className="space-y-3 rounded-xl border border-white/10 bg-zinc-900/50 p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
+                  {hasSavedDefaults ? (
+                    <BookmarkCheck className="h-3.5 w-3.5 text-[#1DB954]" />
+                  ) : (
+                    <BookmarkPlus className="h-3.5 w-3.5 text-zinc-400" />
+                  )}
+                  Default Settings
+                </div>
+                {hasSavedDefaults && (
+                  <span className="rounded-full bg-[#1DB954]/15 px-2 py-0.5 text-[10px] font-medium text-[#7ef2a6]">
+                    Saved
+                  </span>
+                )}
+              </div>
+
+              <p className="text-[11px] leading-relaxed text-zinc-400">
+                Save your preferred font, layout, colors, background effects,
+                handle, resolution, and export quality so every new card starts
+                with your setup automatically.
+              </p>
+
+              {hasSavedDefaults && savedDefaultsAt && (
+                <p className="text-[10px] text-zinc-500">
+                  Last saved: {new Date(savedDefaultsAt).toLocaleString()}
+                </p>
+              )}
+
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={onSaveDefaults}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#1DB954]/40 bg-[#1DB954]/10 px-3 py-2 text-xs font-semibold text-[#7ef2a6] transition hover:bg-[#1DB954]/20 hover:text-white"
+                >
+                  <BookmarkCheck className="h-3.5 w-3.5" />
+                  {hasSavedDefaults
+                    ? 'Update Saved Defaults'
+                    : 'Save Current Settings as Default'}
+                </button>
+
+                {hasSavedDefaults && (
+                  <button
+                    type="button"
+                    onClick={onClearSavedDefaults}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[11px] font-medium text-zinc-400 transition hover:border-rose-500/30 hover:bg-rose-500/10 hover:text-rose-300"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    Clear Saved Defaults (Factory Reset)
                   </button>
                 )}
               </div>

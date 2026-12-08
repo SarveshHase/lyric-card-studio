@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  BookmarkCheck,
+  BookmarkPlus,
   Check,
   Clipboard,
   Disc3,
@@ -11,6 +13,13 @@ import { DEFAULT_CONFIG, SAMPLE_PRESETS } from './presets';
 import { extractPaletteFromImage } from './utils/colorExtractor';
 import { renderLyricCard } from './utils/canvasRenderer';
 import { fetchTrackMetadata } from './utils/trackImporter';
+import {
+  buildInitialConfigFromDefaults,
+  clearSavedDefaults,
+  loadSavedDefaults,
+  saveDefaultsToStorage,
+  SavedDefaultsPayload,
+} from './utils/settingsStorage';
 import { CanvasPreview } from './components/CanvasPreview';
 import { ControlPanel } from './components/ControlPanel';
 
@@ -34,15 +43,29 @@ function readFileAsDataUrl(file: File): Promise<string> {
 }
 
 export default function App() {
-  const [config, setConfig] = useState<LyricCardConfig>(DEFAULT_CONFIG);
+  const [savedDefaults, setSavedDefaults] = useState<SavedDefaultsPayload | null>(
+    () => loadSavedDefaults()
+  );
+  const [config, setConfig] = useState<LyricCardConfig>(() =>
+    buildInitialConfigFromDefaults(loadSavedDefaults())
+  );
   const [bgImage, setBgImage] = useState<HTMLImageElement | null>(null);
   const [coverImage, setCoverImage] = useState<HTMLImageElement | null>(null);
   const [extractedPalette, setExtractedPalette] = useState<ColorSwatch[]>([]);
   const [fontsReady, setFontsReady] = useState(false);
 
-  const [exportFormat, setExportFormat] = useState<'png' | 'jpeg'>('png');
-  const [exportScale, setExportScale] = useState<1 | 2>(1);
-  const [jpegQuality, setJpegQuality] = useState(0.94);
+  const [exportFormat, setExportFormat] = useState<'png' | 'jpeg'>(
+    () => savedDefaults?.exportFormat ?? 'png'
+  );
+  const [exportScale, setExportScale] = useState<1 | 2>(
+    () => savedDefaults?.exportScale ?? 1
+  );
+  const [jpegQuality, setJpegQuality] = useState(
+    () => savedDefaults?.jpegQuality ?? 0.94
+  );
+  const [useCoverAsBg, setUseCoverAsBg] = useState(
+    () => savedDefaults?.useCoverAsBg ?? true
+  );
   const [isExporting, setIsExporting] = useState(false);
   const [isImportingTrack, setIsImportingTrack] = useState(false);
   const [importStatus, setImportStatus] = useState<{
@@ -244,13 +267,52 @@ export default function App() {
     [updateConfig, showToast]
   );
 
-  const handleReset = useCallback(() => {
+  const handleSaveDefaults = useCallback(() => {
+    const saved = saveDefaultsToStorage(
+      config,
+      exportFormat,
+      exportScale,
+      jpegQuality,
+      useCoverAsBg
+    );
+    if (saved) {
+      setSavedDefaults(saved);
+      showToast('Saved current settings as your default for next time');
+    } else {
+      showToast('Could not save defaults (browser storage unavailable)');
+    }
+  }, [config, exportFormat, exportScale, jpegQuality, useCoverAsBg, showToast]);
+
+  const handleClearSavedDefaults = useCallback(() => {
+    clearSavedDefaults();
+    setSavedDefaults(null);
     setBgImage(null);
     setCoverImage(null);
     setExtractedPalette([]);
     setConfig(DEFAULT_CONFIG);
-    showToast('Reset studio to defaults');
+    setExportFormat('png');
+    setExportScale(1);
+    setJpegQuality(0.94);
+    setUseCoverAsBg(true);
+    showToast('Cleared saved defaults & restored factory settings');
   }, [showToast]);
+
+  const handleReset = useCallback(() => {
+    setBgImage(null);
+    setCoverImage(null);
+    setExtractedPalette([]);
+    if (savedDefaults) {
+      setConfig(buildInitialConfigFromDefaults(savedDefaults));
+      setExportFormat(savedDefaults.exportFormat);
+      setExportScale(savedDefaults.exportScale);
+      setJpegQuality(savedDefaults.jpegQuality);
+      setUseCoverAsBg(savedDefaults.useCoverAsBg);
+      showToast('Reset card to your saved defaults');
+    } else {
+      setConfig(DEFAULT_CONFIG);
+      showToast('Reset studio to factory defaults');
+    }
+  }, [savedDefaults, showToast]);
 
   const renderExportBlob = useCallback(
     async (
@@ -367,8 +429,36 @@ export default function App() {
         <div className="flex items-center gap-2">
           <button
             type="button"
+            onClick={handleSaveDefaults}
+            title={
+              savedDefaults
+                ? 'Update your saved default settings'
+                : 'Save current style, format & export settings as default'
+            }
+            className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+              savedDefaults
+                ? 'border-[#1DB954]/40 bg-[#1DB954]/10 text-[#7ef2a6] hover:bg-[#1DB954]/20 hover:text-white'
+                : 'border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            {savedDefaults ? (
+              <BookmarkCheck className="h-3.5 w-3.5 text-[#1DB954]" />
+            ) : (
+              <BookmarkPlus className="h-3.5 w-3.5" />
+            )}
+            <span className="hidden md:inline">
+              {savedDefaults ? 'Update Default' : 'Save Default'}
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={handleReset}
-            title="Reset to default"
+            title={
+              savedDefaults
+                ? 'Reset card to your saved defaults'
+                : 'Reset to factory defaults'
+            }
             className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-zinc-300 transition hover:bg-white/10 hover:text-white"
           >
             <RotateCcw className="h-3.5 w-3.5" />
@@ -413,11 +503,17 @@ export default function App() {
           exportFormat={exportFormat}
           exportScale={exportScale}
           jpegQuality={jpegQuality}
+          useCoverAsBg={useCoverAsBg}
+          hasSavedDefaults={Boolean(savedDefaults)}
+          savedDefaultsAt={savedDefaults?.savedAt ?? null}
           canShare={canShare}
           isExporting={isExporting}
           isImportingTrack={isImportingTrack}
           importStatus={importStatus}
           onUpdateConfig={updateConfig}
+          onUseCoverAsBgChange={setUseCoverAsBg}
+          onSaveDefaults={handleSaveDefaults}
+          onClearSavedDefaults={handleClearSavedDefaults}
           onImportTrackLink={handleImportTrackLink}
           onUploadBgImage={handleUploadBgImage}
           onUploadCoverImage={handleUploadCoverImage}

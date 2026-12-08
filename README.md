@@ -21,6 +21,8 @@ A web-based studio for turning song lyrics and background photos into high-resol
   - Upload, drag-and-drop onto the preview, or press `Ctrl+V` / `Cmd+V` anywhere to paste a background image from your clipboard.
   - Drag directly on the canvas to reposition your photo, and adjust **Blur**, **Dim/Darken**, **Vignette**, **Zoom**, and **Film Grain**.
   - Optional custom album cover thumbnail (defaults to your background image).
+- **Saved Default Settings**
+  - Click **Save Default** in the top bar (or inside **Format & Export**) to persist your preferred font, alignment, layout, card surface, colors, background blur/dim/grain, footer/social handle, resolution preset, and export quality in `localStorage` so every new session loads with your setup automatically.
 - **Social Media Format Presets & Pixel-Exact Export**
   - Built-in presets for Instagram Story / Reels / WhatsApp (`1080×1920`, 9:16), Instagram Portrait Post (`1080×1350`, 4:5), Instagram Square (`1080×1080`, 1:1), X / Twitter (`1600×900`, 16:9), Pinterest (`1000×1500`, 2:3), LinkedIn / Facebook (`1200×630`, 1.91:1), and Custom `W × H` dimensions.
   - Direct HTML5 Canvas 2D renderer ensures 1:1 WYSIWYG parity between preview and export.
@@ -67,6 +69,7 @@ lyric-card-studio/
 │   └── utils/
 │       ├── canvasRenderer.ts    # High-DPI Spotify lyrics card Canvas 2D renderer (RTL/CJK aware)
 │       ├── colorExtractor.ts    # Dominant color extraction & contrast utilities
+│       ├── settingsStorage.ts   # LocalStorage persistence for saved default settings
 │       └── trackImporter.ts     # Client helper for streaming link metadata resolution
 ├── package.json
 ├── tsconfig.json
